@@ -337,7 +337,7 @@ struct LauncherApp {
                 phase = UiPhase::Error;
                 target_progress = 0.0f;
                 display_progress = 0.0f;
-                progress_label = "Build failed — expand Technical Details below.";
+                progress_label = "Build failed - expand Technical Details below.";
                 show_tech_log = true;
                 set_toast("Build failed (exit " + std::to_string(rc) + "). Check Technical Details.", true, now);
             }
@@ -715,7 +715,7 @@ int main(int argc, char** argv) {
             ImGui::TextColored(Theme::accent, "GHOST BABEL // RECOMP");
             ImGui::PopFont();
             ImGui::PushFont(app.fonts.small);
-            ImGui::TextColored(Theme::text_secondary, "Native Widescreen Recompilation Launcher  ·  v%s",
+            ImGui::TextColored(Theme::text_secondary, "Native Widescreen Recompilation Launcher  |  v%s",
                                app.paths.app_version.c_str());
             ImGui::PopFont();
             ImGui::EndGroup();
@@ -865,7 +865,7 @@ int main(int argc, char** argv) {
                     dl->AddText(ImVec2(dz_pos.x + (cw - t1.x) * 0.5f, dz_pos.y + 52.0f),
                                 to_u32(Theme::text_primary, 1.0f), l1);
                     ImGui::PushFont(app.fonts.small);
-                    const char* l2 = "100% local recompilation — your ROM never leaves your PC.";
+                    const char* l2 = "100% local recompilation - your ROM never leaves your PC.";
                     ImVec2 t2 = ImGui::CalcTextSize(l2);
                     dl->AddText(ImVec2(dz_pos.x + (cw - t2.x) * 0.5f, dz_pos.y + 80.0f),
                                 to_u32(Theme::text_secondary, 0.92f), l2);
@@ -946,7 +946,7 @@ int main(int argc, char** argv) {
                 ImGui::Spacing();
                 ImGui::PushFont(app.fonts.small);
                 ImGui::TextColored(Theme::text_secondary,
-                                   "This happens only once — future launches start instantly.");
+                                   "This happens only once - future launches start instantly.");
                 ImGui::PopFont();
                 ImGui::Spacing();
                 if (secondary_button("Cancel Build", ImVec2(148.0f, 36.0f))) {

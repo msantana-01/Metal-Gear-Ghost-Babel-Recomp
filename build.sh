@@ -13,9 +13,21 @@
 set -uo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TOOLS_DIR="$REPO_DIR/.tools"
-BUILD_DIR="$REPO_DIR/build"
-LOG_FILE="$REPO_DIR/.build.log"
+APPIMAGE_MODE=0
+if [ -n "${GB_APPDIR:-}" ] && [ -x "${GB_APPDIR}/usr/bin/zig" ]; then
+  APPIMAGE_MODE=1
+  TOOLS_DIR="${GB_APPDIR}/usr/bin"
+  DATA_DIR="${GB_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/GhostBabelRecomp}"
+  mkdir -p "$DATA_DIR"
+  BUILD_DIR="$DATA_DIR/build"
+  LOG_FILE="$DATA_DIR/.build.log"
+  export ZIG_GLOBAL_CACHE_DIR="$DATA_DIR/.zig-cache"
+  export ZIG_LOCAL_CACHE_DIR="$DATA_DIR/.zig-cache"
+else
+  TOOLS_DIR="$REPO_DIR/.tools"
+  BUILD_DIR="$REPO_DIR/build"
+  LOG_FILE="$REPO_DIR/.build.log"
+fi
 
 C_RESET=$'\033[0m'; C_OK=$'\033[32m'; C_ERR=$'\033[31m'; C_HDR=$'\033[1;36m'
 [ -t 1 ] || { C_RESET=; C_OK=; C_ERR=; C_HDR=; }
@@ -43,26 +55,35 @@ case "$ROM" in
   -h|--help) usage; exit 0 ;;
 esac
 
-[ -x "$REPO_DIR/.tools/gbrecomp" ] || {
+[ -x "$TOOLS_DIR/gbrecomp" ] || {
   printf '%sYou have not run setup yet.%s\n' "$C_ERR" "$C_RESET" >&2
   printf 'Run this first, from the project folder:\n\n    ./bootstrap.sh\n\n' >&2
   exit 1
 }
-command -v make >/dev/null 2>&1 || {
-  printf '%smake is not installed.%s\n\n' "$C_ERR" "$C_RESET" >&2
-  printf '    sudo apt-get install -y build-essential   # Debian/Ubuntu\n' >&2
-  printf '    sudo pacman -S --needed base-devel       # Arch\n' >&2
-  printf '    sudo dnf install -y gcc-c++ make         # Fedora\n\n' >&2
-  exit 1
-}
+if [ "$APPIMAGE_MODE" = "0" ]; then
+  command -v make >/dev/null 2>&1 || {
+    printf '%smake is not installed.%s\n\n' "$C_ERR" "$C_RESET" >&2
+    printf '    sudo apt-get install -y build-essential   # Debian/Ubuntu\n' >&2
+    printf '    sudo pacman -S --needed base-devel       # Arch\n' >&2
+    printf '    sudo dnf install -y gcc-c++ make         # Fedora\n\n' >&2
+    exit 1
+  }
+fi
 
 : > "$LOG_FILE"
 
 # --------------------------------------------------------------- 1. the ROM
 step "Checking the ROM"
-if ! python3 "$REPO_DIR/tools/validate_rom.py" "$ROM"; then
-  printf '\n%sNothing was compiled.%s Check the file path.\n' "$C_ERR" "$C_RESET" >&2
-  exit 1
+if [ "$APPIMAGE_MODE" = "0" ] || command -v python3 >/dev/null 2>&1; then
+  if [ -f "$REPO_DIR/tools/validate_rom.py" ]; then
+    if ! python3 "$REPO_DIR/tools/validate_rom.py" "$ROM"; then
+      printf '\n%sNothing was compiled.%s Check the file path.\n' "$C_ERR" "$C_RESET" >&2
+      exit 1
+    fi
+  fi
+else
+  [ -f "$ROM" ] || { printf '%sROM file not found: %s%s\n' "$C_ERR" "$ROM" "$C_RESET" >&2; exit 1; }
+  ok "ROM file found"
 fi
 
 ROM_ABS="$(cd "$(dirname "$ROM")" && pwd)/$(basename "$ROM")"
@@ -76,8 +97,19 @@ mkdir -p "$BUILD_DIR"
 # Analysis profile: some ROMs need extra entry points so the analyzer reaches
 # every code path (see profiles/*.json). Only addresses and titles are used -
 # nothing of the game itself is distributed.
-PROFILE_ARGS="$(python3 "$REPO_DIR/tools/pick_profile.py" "$ROM_ABS" 2>/dev/null || true)"
-PROFILE_NAME="$(python3 "$REPO_DIR/tools/pick_profile.py" --name "$ROM_ABS" 2>/dev/null || true)"
+PROFILE_ARGS=""
+PROFILE_NAME=""
+if command -v python3 >/dev/null 2>&1 && [ -f "$REPO_DIR/tools/pick_profile.py" ]; then
+  PROFILE_ARGS="$(python3 "$REPO_DIR/tools/pick_profile.py" "$ROM_ABS" 2>/dev/null || true)"
+  PROFILE_NAME="$(python3 "$REPO_DIR/tools/pick_profile.py" --name "$ROM_ABS" 2>/dev/null || true)"
+else
+  ROM_SZ="$(stat -c %s "$ROM_ABS" 2>/dev/null || echo 0)"
+  ROM_HDR_TITLE="$(dd if="$ROM_ABS" bs=1 skip=308 count=11 2>/dev/null | tr -cd 'A-Za-z0-9 ')"
+  if [ "$ROM_HDR_TITLE" = "METALGEARGB" ] && [ "$ROM_SZ" = "2097152" ]; then
+    PROFILE_NAME="ghost-babel"
+    PROFILE_ARGS="--add-entry-point 6:69fa --add-entry-point 80:49d6 --add-entry-point 80:49e4"
+  fi
+fi
 if [ -n "$PROFILE_NAME" ]; then
   info "analysis profile: $PROFILE_NAME"
 fi
@@ -124,7 +156,120 @@ ok "$N_C C files generated"
 step "Compiling (a few minutes)"
 echo "GBPHASE compile"
 
-if [ "$BUILD_REMASTER" = "1" ]; then
+if [ "$APPIMAGE_MODE" = "1" ]; then
+  # Self-contained AppImage compile using bundled zig cc/c++ (zero host gcc/make/SDL2 needed).
+  ZIG="$GB_APPDIR/usr/bin/zig"
+  ZIG_TARGET="x86_64-linux-gnu.2.31"
+  LIB_GBRT="$GB_APPDIR/usr/lib/libgbrt.a"
+  SDL_INC="$GB_APPDIR/usr/include"
+  WORK="$BUILD_DIR/work"
+  mkdir -p "$WORK" "$BUILD_DIR/lib"
+  cp -f "$GB_APPDIR/usr/lib/libSDL2-2.0.so.0" "$BUILD_DIR/lib/libSDL2-2.0.so.0"
+
+  GBRT_DIR="$BUILD_DIR/project/runtime"
+  [ -d "$GBRT_DIR/include" ] || GBRT_DIR="$REPO_DIR/runtime"
+
+  JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
+  [ "$JOBS" -gt 8 ] && JOBS=8
+
+  GEN_COMMON_SRCS=()
+  GEN_MAIN_SRCS=()
+  for f in "$BUILD_DIR/project"/*.c; do
+    [ -f "$f" ] || continue
+    case "$f" in
+      *_seeded.c) continue ;;
+      *_main.c) GEN_MAIN_SRCS+=("$f") ;;
+      *) GEN_COMMON_SRCS+=("$f") ;;
+    esac
+  done
+  REMASTER_SRCS=()
+  if [ "$BUILD_REMASTER" = "1" ]; then
+    for f in "$REPO_DIR/remaster"/*.c; do
+      [ -f "$f" ] && REMASTER_SRCS+=("$f")
+    done
+  fi
+
+  TOTAL_UNITS=$(( ${#GEN_COMMON_SRCS[@]} + ${#GEN_MAIN_SRCS[@]} + ${#REMASTER_SRCS[@]} ))
+  info "compiling $TOTAL_UNITS units with bundled zig cc ($JOBS parallel jobs)"
+
+  COMPILE_FAIL=0
+  PIDS=()
+  wait_one_slot() {
+    while [ "${#PIDS[@]}" -ge "$JOBS" ]; do
+      local next_pids=()
+      for pid in "${PIDS[@]}"; do
+        if kill -0 "$pid" 2>/dev/null; then
+          next_pids+=("$pid")
+        else
+          wait "$pid" || COMPILE_FAIL=1
+        fi
+      done
+      PIDS=("${next_pids[@]}")
+      [ "${#PIDS[@]}" -ge "$JOBS" ] && sleep 0.05
+    done
+  }
+
+  for f in "${GEN_COMMON_SRCS[@]}" "${GEN_MAIN_SRCS[@]}"; do
+    wait_one_slot
+    [ "$COMPILE_FAIL" -ne 0 ] && break
+    obj="$WORK/$(basename "${f%.c}").o"
+    (
+      "$ZIG" cc -target "$ZIG_TARGET" -std=gnu11 -O2 -ffunction-sections -fdata-sections \
+        -DGB_HAS_SDL2 -I"$SDL_INC/SDL2" -I"$SDL_INC" \
+        -I"$BUILD_DIR/project" -I"$GBRT_DIR/include" -I"$GBRT_DIR/vendor/imgui" \
+        -c "$f" -o "$obj" >>"$LOG_FILE" 2>&1
+      rc=$?
+      [ "$rc" -eq 0 ] && printf 'GBPROGRESS %s %s\n' "$(ls "$WORK"/*.o 2>/dev/null | wc -l)" "$TOTAL_UNITS"
+      exit "$rc"
+    ) &
+    PIDS+=($!)
+  done
+
+  if [ "$COMPILE_FAIL" -eq 0 ] && [ "$BUILD_REMASTER" = "1" ]; then
+    for f in "${REMASTER_SRCS[@]}"; do
+      wait_one_slot
+      [ "$COMPILE_FAIL" -ne 0 ] && break
+      obj="$WORK/remaster_$(basename "${f%.c}").o"
+      (
+        "$ZIG" cc -target "$ZIG_TARGET" -std=gnu11 -O2 -ffunction-sections -fdata-sections \
+          -DGB_HAS_SDL2 -I"$SDL_INC/SDL2" -I"$SDL_INC" \
+          -I"$BUILD_DIR/project" -I"$REPO_DIR/remaster" -I"$GBRT_DIR/include" \
+          -c "$f" -o "$obj" >>"$LOG_FILE" 2>&1
+        rc=$?
+        [ "$rc" -eq 0 ] && printf 'GBPROGRESS %s %s\n' "$(ls "$WORK"/*.o 2>/dev/null | wc -l)" "$TOTAL_UNITS"
+        exit "$rc"
+      ) &
+      PIDS+=($!)
+    done
+  fi
+
+  for pid in "${PIDS[@]}"; do
+    wait "$pid" || COMPILE_FAIL=1
+  done
+
+  MAKE_RC="$COMPILE_FAIL"
+  if [ "$MAKE_RC" -eq 0 ]; then
+    echo "GBPHASE link"
+    COMMON_OBJS=()
+    for f in "${GEN_COMMON_SRCS[@]}"; do COMMON_OBJS+=("$WORK/$(basename "${f%.c}").o"); done
+    MAIN_OBJS=()
+    for f in "${GEN_MAIN_SRCS[@]}"; do MAIN_OBJS+=("$WORK/$(basename "${f%.c}").o"); done
+    LINK_FLAGS=("-L$BUILD_DIR/lib" "-l:libSDL2-2.0.so.0" "-Wl,-rpath,\$ORIGIN/lib" "-lm" "-ldl" "-lpthread" "-Wl,--gc-sections")
+    if [ "$BUILD_REMASTER" = "1" ]; then
+      REM_OBJS=()
+      for f in "${REMASTER_SRCS[@]}"; do REM_OBJS+=("$WORK/remaster_$(basename "${f%.c}").o"); done
+      "$ZIG" c++ -target "$ZIG_TARGET" "${COMMON_OBJS[@]}" "${MAIN_OBJS[@]}" "$LIB_GBRT" \
+        -o "$BUILD_DIR/ghost-babel-authentic" "${LINK_FLAGS[@]}" >>"$LOG_FILE" 2>&1 || MAKE_RC=1
+      if [ "$MAKE_RC" -eq 0 ]; then
+        "$ZIG" c++ -target "$ZIG_TARGET" "${COMMON_OBJS[@]}" "${REM_OBJS[@]}" "$LIB_GBRT" \
+          -o "$BUILD_DIR/ghost-babel-remaster" "${LINK_FLAGS[@]}" >>"$LOG_FILE" 2>&1 || MAKE_RC=1
+      fi
+    else
+      "$ZIG" c++ -target "$ZIG_TARGET" "${COMMON_OBJS[@]}" "${MAIN_OBJS[@]}" "$LIB_GBRT" \
+        -o "$BUILD_DIR/ghost-babel" "${LINK_FLAGS[@]}" >>"$LOG_FILE" 2>&1 || MAKE_RC=1
+    fi
+  fi
+elif [ "$BUILD_REMASTER" = "1" ]; then
   info "building both widescreen remaster and 160px authentic executables"
   make -C "$REPO_DIR" -f Makefile --no-print-directory \
        -j"${JOBS:-$(nproc 2>/dev/null || echo 4)}" \
@@ -186,7 +331,14 @@ smoke_run() {
   esac
 }
 
-if [ "$BUILD_REMASTER" = "1" ]; then
+if [ "${GB_SYNTHETIC_SMOKE:-0}" = "1" ]; then
+  if [ "$BUILD_REMASTER" = "1" ]; then
+    smoke_run "$BUILD_DIR/ghost-babel-authentic" "ghost-babel-authentic" --headless --limit-frames 1
+    smoke_run "$BUILD_DIR/ghost-babel-remaster" "ghost-babel-remaster" --headless --widescreen --limit-frames 1
+  else
+    smoke_run "$BUILD_DIR/ghost-babel" "ghost-babel" --headless --limit-frames 1
+  fi
+elif [ "$BUILD_REMASTER" = "1" ]; then
   smoke_run "$BUILD_DIR/ghost-babel-authentic" "ghost-babel-authentic" --headless --limit-frames 120
   smoke_run "$BUILD_DIR/ghost-babel-remaster" "ghost-babel-remaster" --headless --widescreen --limit-frames 120
 else

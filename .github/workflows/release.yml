@@ -48,8 +48,10 @@ jobs:
       - name: Copyright guard (post-build)
         run: ./tools/guard_copyright.sh
 
-      - name: Package Linux release archive
-        run: ./packaging/make_release.sh "${{ steps.ver.outputs.version }}"
+      - name: Package Linux release archive and self-contained AppImage
+        run: |
+          ./packaging/make_release.sh "${{ steps.ver.outputs.version }}"
+          ./packaging/make_appimage.sh "${{ steps.ver.outputs.version }}"
 
       - name: Test unpacked release archive offline
         run: |
@@ -61,6 +63,19 @@ jobs:
           ./bootstrap.sh
           ./tests/smoke.sh
 
+      - name: Test self-contained AppImage build pipeline (bundled zig cc)
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          rm -rf /tmp/appimage-smoke
+          mkdir -p /tmp/appimage-smoke
+          python3 tests/make_test_rom.py /tmp/appimage-smoke/testrom.gbc
+          (cd /tmp/appimage-smoke && "$GITHUB_WORKSPACE/packaging/dist/GhostBabelRecomp-x86_64-${VER}.AppImage" --appimage-extract >/dev/null)
+          GB_APPDIR=/tmp/appimage-smoke/squashfs-root \
+          GB_DATA_DIR=/tmp/appimage-smoke/data \
+          GB_SYNTHETIC_SMOKE=1 \
+            /tmp/appimage-smoke/squashfs-root/usr/share/ghost-babel/build.sh /tmp/appimage-smoke/testrom.gbc
+          test -x /tmp/appimage-smoke/data/build/ghost-babel
+
       - name: Upload Linux release artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -68,6 +83,8 @@ jobs:
           path: |
             packaging/dist/ghost-babel-tools-linux-x86_64-*.tar.gz
             packaging/dist/ghost-babel-tools-linux-x86_64-*.tar.gz.sha256
+            packaging/dist/GhostBabelRecomp-x86_64-*.AppImage
+            packaging/dist/GhostBabelRecomp-x86_64-*.AppImage.sha256
 
   windows:
     runs-on: windows-latest
@@ -127,23 +144,27 @@ jobs:
 
           Expand-Archive -Path "packaging/dist/ghost-babel-tools-windows-x86_64-${ver}.zip" -DestinationPath $smokeRoot -Force
           $pkgDir = Join-Path $smokeRoot "ghost-babel-tools"
+          $dataDir = Join-Path $pkgDir "data"
           $romPath = Join-Path $smokeRoot "testrom.gbc"
           python tests/make_test_rom.py $romPath
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-          pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkgDir "windows/build.ps1") `
+          $launcherExe = Join-Path $pkgDir "GhostBabelRecomp.exe"
+          if (-not (Test-Path $launcherExe)) { throw "Missing root launcher: $launcherExe" }
+
+          pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dataDir "windows/build.ps1") `
               -RomPath $romPath -NoPrompt -ForceRemaster -SyntheticSmoke
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          $authExe   = Join-Path $pkgDir "build/ghost-babel-authentic.exe"
-          $remastExe = Join-Path $pkgDir "build/ghost-babel-remaster.exe"
-          $sdlDll    = Join-Path $pkgDir "build/SDL2.dll"
+          $authExe   = Join-Path $dataDir "build/ghost-babel-authentic.exe"
+          $remastExe = Join-Path $dataDir "build/ghost-babel-remaster.exe"
+          $sdlDll    = Join-Path $dataDir "build/SDL2.dll"
           foreach ($req in @($authExe, $remastExe, $sdlDll)) {
               if (-not (Test-Path $req)) { throw "Missing build output: $req" }
           }
 
-          $objdump = Join-Path $pkgDir ".tools/w64devkit/bin/objdump.exe"
-          foreach ($exe in @($authExe, $remastExe)) {
+          $objdump = Join-Path $dataDir ".tools/w64devkit/bin/objdump.exe"
+          foreach ($exe in @($launcherExe, $authExe, $remastExe)) {
               $imports = & $objdump -p $exe | Select-String "DLL Name:"
               $bad = $imports | Where-Object { $_ -match 'libgcc|libstdc\+\+|winpthread' }
               if ($bad) { throw "Forbidden compiler runtime DLL import in $exe`: $bad" }
@@ -185,6 +206,8 @@ jobs:
           FILES=(
             dist/release-linux/*.tar.gz
             dist/release-linux/*.tar.gz.sha256
+            dist/release-linux/*.AppImage
+            dist/release-linux/*.AppImage.sha256
             dist/release-windows/*.zip
             dist/release-windows/*.zip.sha256
           )

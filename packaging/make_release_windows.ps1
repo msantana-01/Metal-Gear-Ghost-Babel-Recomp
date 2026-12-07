@@ -15,13 +15,15 @@ Set-Location $RepoDir
 
 $outRoot = Join-Path $RepoDir "packaging\dist"
 $pkgRoot = Join-Path $outRoot "ghost-babel-tools"
+$dataRoot = Join-Path $pkgRoot "data"
 if (Test-Path $outRoot) { Remove-Item -Recurse -Force $outRoot }
 New-Item -ItemType Directory -Force -Path `
-    (Join-Path $pkgRoot "bin"), `
-    (Join-Path $pkgRoot "lib"), `
-    (Join-Path $pkgRoot "sdl2\include\SDL2"), `
-    (Join-Path $pkgRoot "sdl2\lib"), `
-    (Join-Path $pkgRoot "sdl2\bin") | Out-Null
+    $pkgRoot, `
+    (Join-Path $dataRoot "bin"), `
+    (Join-Path $dataRoot "lib"), `
+    (Join-Path $dataRoot "sdl2\include\SDL2"), `
+    (Join-Path $dataRoot "sdl2\lib"), `
+    (Join-Path $dataRoot "sdl2\bin") | Out-Null
 
 $whitelist = @(
     "README.md",
@@ -74,14 +76,9 @@ $whitelist = @(
 foreach ($rel in $whitelist) {
     $src = Join-Path $RepoDir $rel
     if (-not (Test-Path $src)) { throw "MISSING from repo: $rel" }
-    $dst = Join-Path $pkgRoot $rel
+    $dst = Join-Path $dataRoot $rel
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
     Copy-Item -Force $src $dst
-}
-
-# Copy user-facing .bat launchers to archive root for one-click ergonomics.
-foreach ($bat in @("GhostBabelRecomp.bat", "build.bat", "run-remaster.bat", "run-authentic.bat")) {
-    Copy-Item -Force (Join-Path $RepoDir "windows\$bat") (Join-Path $pkgRoot $bat)
 }
 
 # Precompiled toolchain binaries (never game executables)
@@ -89,8 +86,8 @@ $exeSrc = Join-Path $RepoDir ".tools\gbrecomp.exe"
 $libSrc = Join-Path $RepoDir ".tools\libgbrt.a"
 if (-not (Test-Path $exeSrc)) { throw "MISSING .tools\gbrecomp.exe (run windows/bootstrap.ps1)" }
 if (-not (Test-Path $libSrc)) { throw "MISSING .tools\libgbrt.a (run windows/bootstrap.ps1)" }
-Copy-Item -Force $exeSrc (Join-Path $pkgRoot "bin\gbrecomp.exe")
-Copy-Item -Force $libSrc (Join-Path $pkgRoot "lib\libgbrt.a")
+Copy-Item -Force $exeSrc (Join-Path $dataRoot "bin\gbrecomp.exe")
+Copy-Item -Force $libSrc (Join-Path $dataRoot "lib\libgbrt.a")
 
 # Runtime C/C++ snapshot embedded by gbrecomp
 $rtSrc = $null
@@ -98,7 +95,7 @@ foreach ($cand in @((Join-Path $RepoDir ".tools\engine\runtime"), (Join-Path $Re
     if (Test-Path (Join-Path $cand "include\gbrt.h")) { $rtSrc = $cand; break }
 }
 if (-not $rtSrc) { throw "MISSING runtime snapshot (run windows/bootstrap.ps1)" }
-Copy-Item -Recurse -Force $rtSrc (Join-Path $pkgRoot "runtime")
+Copy-Item -Recurse -Force $rtSrc (Join-Path $dataRoot "runtime")
 
 # SDL2 MinGW headers, import libs, and SDL2.dll (zlib-licensed runtime dependency)
 $sdlSrc = $null
@@ -108,11 +105,52 @@ foreach ($cand in @((Join-Path $RepoDir ".tools\sdl2"), (Join-Path $RepoDir "sdl
     }
 }
 if (-not $sdlSrc) { throw "MISSING SDL2 MinGW directory (run windows/bootstrap.ps1)" }
-Copy-Item -Recurse -Force (Join-Path $sdlSrc "include\*") (Join-Path $pkgRoot "sdl2\include")
-Copy-Item -Recurse -Force (Join-Path $sdlSrc "lib\*")     (Join-Path $pkgRoot "sdl2\lib")
-Copy-Item -Force (Join-Path $sdlSrc "bin\SDL2.dll")       (Join-Path $pkgRoot "sdl2\bin\SDL2.dll")
+Copy-Item -Recurse -Force (Join-Path $sdlSrc "include\*") (Join-Path $dataRoot "sdl2\include")
+Copy-Item -Recurse -Force (Join-Path $sdlSrc "lib\*")     (Join-Path $dataRoot "sdl2\lib")
+Copy-Item -Force (Join-Path $sdlSrc "bin\SDL2.dll")       (Join-Path $dataRoot "sdl2\bin\SDL2.dll")
+Copy-Item -Force (Join-Path $sdlSrc "bin\SDL2.dll")       (Join-Path $pkgRoot "SDL2.dll")
 $sdlLic = Join-Path $sdlSrc "LICENSE.txt"
-if (Test-Path $sdlLic) { Copy-Item -Force $sdlLic (Join-Path $pkgRoot "sdl2\LICENSE.txt") }
+if (Test-Path $sdlLic) { Copy-Item -Force $sdlLic (Join-Path $dataRoot "sdl2\LICENSE.txt") }
+
+# Build native 1-click GUI launcher (GhostBabelRecomp.exe) at archive root
+$w64Bin = Join-Path $RepoDir ".tools\w64devkit\bin"
+$gxxExe = Join-Path $w64Bin "g++.exe"
+$windresExe = Join-Path $w64Bin "windres.exe"
+if (-not (Test-Path $gxxExe)) { throw "MISSING w64devkit g++.exe (run windows/bootstrap.ps1)" }
+$env:PATH = "$w64Bin;$env:PATH"
+
+$imguiDir = Join-Path $rtSrc "vendor\imgui"
+$resObj = Join-Path $outRoot "launcher_res.o"
+& $windresExe (Join-Path $RepoDir "launcher\app.rc") -O coff -o $resObj
+if ($LASTEXITCODE -ne 0) { throw "windres failed for launcher/app.rc" }
+
+$launcherOut = Join-Path $pkgRoot "GhostBabelRecomp.exe"
+$winpthreadPath = (& $gxxExe -print-file-name=libwinpthread.a).Trim()
+$threadFlags = @()
+if ($winpthreadPath -and (Test-Path $winpthreadPath)) {
+    $threadFlags = @("-Wl,-Bstatic", "-lwinpthread", "-Wl,-Bdynamic")
+}
+$gxxArgs = @(
+    "-std=c++17", "-O2", "-mwindows",
+    "-I$(Join-Path $sdlSrc 'include\SDL2')", "-I$(Join-Path $sdlSrc 'include')",
+    "-I$imguiDir", "-I$(Join-Path $imguiDir 'backends')",
+    (Join-Path $RepoDir "launcher\main.cpp"),
+    (Join-Path $RepoDir "launcher\platform_exec.cpp"),
+    (Join-Path $imguiDir "imgui.cpp"),
+    (Join-Path $imguiDir "imgui_draw.cpp"),
+    (Join-Path $imguiDir "imgui_tables.cpp"),
+    (Join-Path $imguiDir "imgui_widgets.cpp"),
+    (Join-Path $imguiDir "backends\imgui_impl_sdl2.cpp"),
+    (Join-Path $imguiDir "backends\imgui_impl_sdlrenderer2.cpp"),
+    $resObj,
+    "-L$(Join-Path $sdlSrc 'lib')", "-lmingw32", "-lSDL2main", "-lSDL2",
+    "-lcomdlg32", "-lshell32",
+    "-static-libgcc", "-static-libstdc++"
+) + $threadFlags + @("-o", $launcherOut)
+& $gxxExe @gxxArgs
+if ($LASTEXITCODE -ne 0) { throw "g++ failed compiling GhostBabelRecomp.exe" }
+Remove-Item -Force $resObj -ErrorAction SilentlyContinue
+& (Join-Path $w64Bin "strip.exe") $launcherOut 2>$null | Out-Null
 
 # Zip with top-level ghost-babel-tools/ directory
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -127,6 +165,12 @@ if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
 )
 
 # Verify archive contents against ADR-005 (zero ROM/game binary artifacts)
+$allowedBins = @(
+    'ghost-babel-tools/GhostBabelRecomp.exe',
+    'ghost-babel-tools/SDL2.dll',
+    'ghost-babel-tools/data/bin/gbrecomp.exe',
+    'ghost-babel-tools/data/sdl2/bin/SDL2.dll'
+)
 $zipReader = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
 try {
     foreach ($entry in $zipReader.Entries) {
@@ -134,13 +178,11 @@ try {
         if ($norm.EndsWith('/')) { continue }
         if ($norm -match '\.(gbc|gb|sav|rtc)$' -or
             $norm -match '(^|/)baserom' -or
-            $norm -match '^ghost-babel-tools/build/' -or
+            $norm -match '^ghost-babel-tools/(data/)?build/' -or
             $norm -match 'ghost-babel-(remaster|authentic)') {
             throw "ABORTED: forbidden ROM-derived entry in Windows archive: $norm"
         }
-        if ($norm -match '\.(exe|dll)$' -and
-            $norm -ne 'ghost-babel-tools/bin/gbrecomp.exe' -and
-            $norm -ne 'ghost-babel-tools/sdl2/bin/SDL2.dll') {
+        if ($norm -match '\.(exe|dll)$' -and ($allowedBins -notcontains $norm)) {
             throw "ABORTED: unexpected binary in Windows archive: $norm"
         }
     }

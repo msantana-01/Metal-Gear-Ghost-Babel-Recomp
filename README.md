@@ -24,21 +24,21 @@ executables sharing the same core and save files (`build/baserom.sav`):
   mastering with headphone crossfeed.
 - **`ghost-babel-authentic`** — original 160×144 hardware frame, unchanged.
 
+```text
+# Easiest way (no terminal required):
+#   Linux (including Steam Deck): download GhostBabelRecomp-x86_64-0.10.0.AppImage -> double-click -> drop your .gbc ROM -> click BUILD & PLAY
+#   Windows (portable, no admin): download ghost-babel-tools-windows-x86_64-0.10.0.zip -> extract -> double-click GhostBabelRecomp.exe -> drop your .gbc ROM -> click BUILD & PLAY
+```
+
+For power users who prefer the CLI on Linux:
+
 ```bash
-# Linux
 git clone https://github.com/msantana-01/Metal-Gear-Ghost-Babel-Recomp.git
 cd Metal-Gear-Ghost-Babel-Recomp
 ./bootstrap.sh
 ./build.sh ~/my-rom.gbc
-./run.sh            # Widescreen Remaster (use --authentic for 160px, --gui for window)
+./run.sh            # Widescreen Remaster (use --authentic for 160px)
 ```
-
-On **Windows**: download `ghost-babel-tools-windows-x86_64-0.9.0.zip` from
-[Releases](https://github.com/msantana-01/Metal-Gear-Ghost-Babel-Recomp/releases),
-extract anywhere, and double-click **`GhostBabelRecomp.bat`** (or drag & drop
-your `.gbc` ROM onto **`build.bat`**). No Python, MSYS2, WSL, or administrator
-rights required — the first build automatically downloads and SHA-256 verifies
-the portable `w64devkit` compiler, and `SDL2.dll` is already included.
 
 ---
 
@@ -73,27 +73,39 @@ it. With no window and no pacing at all the same build runs ~2700 fps.
 
 ---
 
-## Windows (x86-64, Windows 10 / 11)
+## Windows (x86-64, Windows 10 / 11 — Portable 1-Click)
 
-1. Download **`ghost-babel-tools-windows-x86_64-0.9.0.zip`** from
+1. Download **`ghost-babel-tools-windows-x86_64-0.10.0.zip`** from
    [Releases](https://github.com/msantana-01/Metal-Gear-Ghost-Babel-Recomp/releases)
-   and extract it to a folder of your choice.
-2. Double-click **`GhostBabelRecomp.bat`** (graphical window) or drag & drop
-   your `.gbc` ROM onto **`build.bat`**.
-3. On the first run, the tool automatically downloads the pinned portable
-   C/C++ toolchain (`w64devkit` 2.11.0, ~65 MB, verified by SHA-256) into
-   `.tools/`. `SDL2.dll` is already bundled inside the release zip.
-4. Launch the game anytime via **`run-remaster.bat`** (widescreen),
-   **`run-authentic.bat`** (160 px), or the buttons in `GhostBabelRecomp.bat`.
-
-*(If you cloned directly from Git on Windows instead of downloading the release
-zip, `GhostBabelRecomp.bat` / `windows/bootstrap.ps1` downloads the prebuilt
-`gbrecomp.exe`, runtime, and SDL2 package automatically from Releases — or you
-can pass `-FromSource` with `git` + `cmake` installed.)*
+   and extract it anywhere (no administrator rights needed).
+2. Double-click **`GhostBabelRecomp.exe`** (native launcher — no black console
+   window, no Python, no MSYS2, no WSL).
+3. Drag & drop your `.gbc` ROM onto the window (or click to browse) and click
+   **`BUILD & PLAY`**.
+   - On the first run, the launcher automatically fetches and SHA-256 verifies
+     the portable compiler (`w64devkit` 2.11.0), compiles the native executables,
+     cleans up temporary build files, and **starts the game automatically**.
+   - On future runs, opening `GhostBabelRecomp.exe` jumps straight to
+     **`PLAY REMASTER`** (or create a 1-click Desktop shortcut right from the
+     launcher!).
 
 ---
 
-## Linux (x86-64)
+## Linux (x86-64 & Steam Deck — Self-Contained AppImage)
+
+1. Download **`GhostBabelRecomp-x86_64-0.10.0.AppImage`** from
+   [Releases](https://github.com/msantana-01/Metal-Gear-Ghost-Babel-Recomp/releases).
+2. Make it executable (`chmod +x GhostBabelRecomp-x86_64-0.10.0.AppImage`, or
+   via your file manager / Gear Lever) and double-click it.
+3. Drag & drop your `.gbc` ROM (or click to browse) and click **`BUILD & PLAY`**.
+   - **Zero `sudo` / system packages required**: the AppImage bundles `gbrecomp`,
+     `libgbrt.a`, `SDL2`, and a portable `zig cc` C/C++ compiler — so it works
+     out of the box on Ubuntu, Arch, Fedora, **Steam Deck (SteamOS)**, Bazzite,
+     and Silverblue.
+   - Your compiled executables and saves are stored safely in
+     `~/.local/share/GhostBabelRecomp/` so AppImage updates never touch your saves.
+
+### Advanced: Building from Git / CLI tarball on Linux
 
 ### 1. System packages (only if `./bootstrap.sh` asks)
 
@@ -257,7 +269,7 @@ intact (`build/baserom.sav`), and `.tools/` refreshes automatically against
 
 ## What's next
 
-As of **v0.9.0**, both **`ghost-babel-remaster`** (256 px widescreen, read-only **Codec portrait animation** with lip-sync & async eye-blink, PSX-style **Modern Stealth** gamepad controls with `Start → Codec`, `R1`/`R2` weapon swap, and `L1`/`L2` item swap, **animated Codec pause menu** with CRT scanlines, `140.85` signal bars, procedural UI SFX, 2×5 visual save gallery, and dynamic Xbox/PS/Nintendo prompts, shader-independent **Color Profiles**, **Tactical Edge FX**, `F12` debug snapshots, cartridge `RoomMap` margins with per-room VRAM cache, room/cutscene actors, world props & shadows, centred overlays, GPU GLSL CRT-Lottes & GBC LCD shaders, linear-light LCD response, V-Sync + audio DRC, controller rumble, and cycle-integrated APU mastering + crossfeed) and **`ghost-babel-authentic`** (160 px hardware-exact) are part of the public Linux and Windows x86-64 releases.
+As of **v0.10.0**, both **`ghost-babel-remaster`** (256 px widescreen, **1-click native Codec launcher** for Windows and self-contained **Linux AppImage** with bundled `zig cc`, read-only **Codec portrait animation** with lip-sync & async eye-blink, PSX-style **Modern Stealth** gamepad controls with `Start → Codec`, `R1`/`R2` weapon swap, and `L1`/`L2` item swap, **animated Codec pause menu** with CRT scanlines, `140.85` signal bars, procedural UI SFX, 2×5 visual save gallery, and dynamic Xbox/PS/Nintendo prompts, shader-independent **Color Profiles**, **Tactical Edge FX**, `F12` debug snapshots, cartridge `RoomMap` margins with per-room VRAM cache, room/cutscene actors, world props & shadows, centred overlays, GPU GLSL CRT-Lottes & GBC LCD shaders, linear-light LCD response, V-Sync + audio DRC, controller rumble, and cycle-integrated APU mastering + crossfeed) and **`ghost-babel-authentic`** (160 px hardware-exact) are part of the public Linux and Windows x86-64 releases.
 
 Ongoing work covers margin polish across later areas and future Android build
 support.
@@ -271,15 +283,20 @@ The interface is English only. For the commands and package names:
 <details>
 <summary><b>Português do Brasil</b></summary>
 
-### Windows
-Baixe `ghost-babel-tools-windows-x86_64-0.9.0.zip` em **Releases**, extraia em
-uma pasta e dê duplo-clique em **`GhostBabelRecomp.bat`** (ou arraste sua ROM
-`.gbc` sobre **`build.bat`**). Não precisa instalar Python, MSYS2 nem WSL: na
-primeira execução o script baixa automaticamente o compilador portátil
-`w64devkit` (verificado por SHA-256), e a `SDL2.dll` já vai inclusa. Use
-**`run-remaster.bat`** (widescreen 256 px) ou **`run-authentic.bat`** (160 px).
+### Windows (Portátil — 1 Clique)
+Baixe `ghost-babel-tools-windows-x86_64-0.10.0.zip` em **Releases**, extraia em
+qualquer pasta e dê duplo-clique em **`GhostBabelRecomp.exe`**. Arraste sua ROM
+`.gbc` para a janela e clique em **`BUILD & PLAY`** — o launcher baixa o
+compilador portátil automaticamente na 1ª vez, compila e já abre o jogo!
 
-### Linux
+### Linux & Steam Deck (AppImage — 1 Clique)
+Baixe `GhostBabelRecomp-x86_64-0.10.0.AppImage` em **Releases**, marque como
+executável e dê duplo-clique. Arraste sua ROM `.gbc` e clique em **`BUILD & PLAY`**
+(não precisa instalar `gcc`, `make` nem `SDL2` — tudo já vem embutido).
+
+<details>
+<summary>Compilar via terminal no Linux</summary>
+
 ```bash
 # Arch / Omarchy
 sudo pacman -S --needed base-devel pkgconf sdl2
@@ -292,8 +309,9 @@ Depois:
 ```bash
 ./bootstrap.sh
 ./build.sh /caminho/da/sua-rom.gbc
-./run.sh               # Remaster widescreen (--authentic para 160px, --gui para janela)
+./run.sh               # Remaster widescreen (--authentic para 160px)
 ```
+</details>
 
 </details>
 
@@ -301,11 +319,13 @@ Depois:
 <summary><b>Deutsch</b></summary>
 
 ### Windows
-Lade `ghost-babel-tools-windows-x86_64-0.9.0.zip` von **Releases** herunter,
-entpacke es und starte **`GhostBabelRecomp.bat`** per Doppelklick (oder ziehe
-deine `.gbc`-ROM auf **`build.bat`**). Es werden weder Python noch MSYS2
-benötigt — der portable Compiler (`w64devkit`) wird beim ersten Start
-automatisch mit SHA-256-Prüfung eingerichtet, `SDL2.dll` liegt bei.
+Lade `ghost-babel-tools-windows-x86_64-0.10.0.zip` von **Releases** herunter,
+entpacke es und starte **`GhostBabelRecomp.exe`** per Doppelklick. Ziehe deine
+`.gbc`-ROM ins Fenster und klicke auf **`BUILD & PLAY`**.
+
+### Linux & Steam Deck (AppImage)
+Lade `GhostBabelRecomp-x86_64-0.10.0.AppImage` von **Releases** herunter, mache
+es ausführbar und starte es per Doppelklick (keine Systempakete nötig).
 
 ### Linux
 ```bash

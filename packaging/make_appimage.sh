@@ -98,15 +98,15 @@ mkdir -p \
   "$APPDIR/usr/share/ghost-babel/tools"
 
 cp -L "$SDL_SO" "$APPDIR/usr/lib/libSDL2-2.0.so.0"
-cp -r "$SDL_INC_DIR/SDL2/." "$APPDIR/usr/include/SDL2/"
+cp -rL "$SDL_INC_DIR/SDL2/." "$APPDIR/usr/include/SDL2/"
 if [ -d /usr/include/x86_64-linux-gnu/SDL2 ]; then
-  cp -r /usr/include/x86_64-linux-gnu/SDL2/. "$APPDIR/usr/include/SDL2/"
+  cp -rL /usr/include/x86_64-linux-gnu/SDL2/. "$APPDIR/usr/include/SDL2/"
 fi
 
 OBJ_RT="$TOOLS_DIR/.obj_zig_rt"
 rm -rf "$OBJ_RT"; mkdir -p "$OBJ_RT/x11_inc"
 if [ -d /usr/include/X11 ]; then
-  cp -r /usr/include/X11 "$OBJ_RT/x11_inc/X11"
+  cp -rL /usr/include/X11 "$OBJ_RT/x11_inc/X11"
 fi
 SDL_FLAGS=(-I"$APPDIR/usr/include/SDL2" -I"$APPDIR/usr/include" -I"$OBJ_RT/x11_inc" -DSDL2COMPAT_DISABLE_X11)
 

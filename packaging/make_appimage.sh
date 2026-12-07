@@ -99,6 +99,9 @@ mkdir -p \
 
 cp -L "$SDL_SO" "$APPDIR/usr/lib/libSDL2-2.0.so.0"
 cp -r "$SDL_INC_DIR/SDL2/." "$APPDIR/usr/include/SDL2/"
+if [ -d /usr/include/x86_64-linux-gnu/SDL2 ]; then
+  cp -r /usr/include/x86_64-linux-gnu/SDL2/. "$APPDIR/usr/include/SDL2/"
+fi
 
 OBJ_RT="$TOOLS_DIR/.obj_zig_rt"
 rm -rf "$OBJ_RT"; mkdir -p "$OBJ_RT/x11_inc"

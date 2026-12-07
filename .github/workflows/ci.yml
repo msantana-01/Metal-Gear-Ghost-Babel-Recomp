@@ -95,24 +95,31 @@ jobs:
           New-Item -ItemType Directory -Force -Path $smokeRoot | Out-Null
 
           Expand-Archive -Path "packaging/dist/ghost-babel-tools-windows-x86_64-0.0.0-ci.zip" -DestinationPath $smokeRoot -Force
-          $pkgDir = Join-Path $smokeRoot "ghost-babel-tools"
+          $pkgDir      = Join-Path $smokeRoot "ghost-babel-tools"
+          $dataDir     = Join-Path $pkgDir "data"
+          $launcherExe = Join-Path $pkgDir "GhostBabelRecomp.exe"
+          $rootSdlDll  = Join-Path $pkgDir "SDL2.dll"
+          foreach ($req in @($launcherExe, $rootSdlDll)) {
+              if (-not (Test-Path $req)) { throw "Missing portable root artifact: $req" }
+          }
+
           $romPath = Join-Path $smokeRoot "testrom.gbc"
           python tests/make_test_rom.py $romPath
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-          pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkgDir "windows/build.ps1") `
+          pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dataDir "windows/build.ps1") `
               -RomPath $romPath -NoPrompt -ForceRemaster -SyntheticSmoke
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          $authExe   = Join-Path $pkgDir "build/ghost-babel-authentic.exe"
-          $remastExe = Join-Path $pkgDir "build/ghost-babel-remaster.exe"
-          $sdlDll    = Join-Path $pkgDir "build/SDL2.dll"
+          $authExe   = Join-Path $dataDir "build/ghost-babel-authentic.exe"
+          $remastExe = Join-Path $dataDir "build/ghost-babel-remaster.exe"
+          $sdlDll    = Join-Path $dataDir "build/SDL2.dll"
           foreach ($req in @($authExe, $remastExe, $sdlDll)) {
               if (-not (Test-Path $req)) { throw "Missing build output: $req" }
           }
 
-          $objdump = Join-Path $pkgDir ".tools/w64devkit/bin/objdump.exe"
-          foreach ($exe in @($authExe, $remastExe)) {
+          $objdump = Join-Path $dataDir ".tools/w64devkit/bin/objdump.exe"
+          foreach ($exe in @($launcherExe, $authExe, $remastExe)) {
               $imports = & $objdump -p $exe | Select-String "DLL Name:"
               Write-Host "`nImports for $(Split-Path -Leaf $exe):"
               $imports | ForEach-Object { Write-Host "  $_" }

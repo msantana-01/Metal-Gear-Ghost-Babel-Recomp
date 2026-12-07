@@ -5,8 +5,9 @@ on **Linux** and **Windows** — same inputs, same hardware emulation, no emulat
 sitting in the hot path. No game data is downloaded or shipped here: you provide
 your own ROM.
 
-For Ghost Babel, `./build.sh` (or `GhostBabelRecomp.bat` on Windows) builds two
-executables sharing the same core and save files (`build/baserom.sav`):
+For Ghost Babel, the 1-click launcher (AppImage on Linux, `GhostBabelRecomp.exe`
+on Windows) or `./build.sh` builds two executables sharing the same core and
+save files (`build/baserom.sav`):
 
 - **`ghost-babel-remaster`** *(default)* — 256 px widescreen view assembled from
   the cartridge room layers with a per-room VRAM tileset & palette cache, margin
